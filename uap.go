@@ -95,13 +95,14 @@ type UAP struct {
 	LteRxChannel                  FlexInt         `json:"lte_rx_chan"`
 	LteSignal                     string          `json:"lte_signal"`
 	LteSoftLimit                  FlexInt         `json:"lte_soft_limit"`
-	LteSsoUserUuid                string          `json:"lte_sso_user_uuid"` //nolint:revive
-	LteState                      FlexBool        `json:"lte_state"`
+	LteSsoUserUuid                string          `json:"lte_sso_user_uuid"`                //nolint:revive
+	LteState                      string          `json:"lte_state"`                        // modem state, for example "ready"
 	LteSubscriptionApiUnreachable FlexBool        `json:"lte_subscription_api_unreachable"` //nolint:revive
 	LteSubscriptionCheckRequired  FlexBool        `json:"lte_subscription_check_required"`
 	LteSubscriptionStatus         FlexBool        `json:"lte_subscription_status"`
 	LteTxChannel                  FlexInt         `json:"lte_tx_chan"`
 	Mac                           string          `fake:"{macaddress}"                     json:"mac"`
+	Tags                          []string        `json:"tags"` // Device tags assigned to this device
 	ManufacturerID                FlexInt         `json:"manufacturer_id"`
 	MeshStaVapEnabled             FlexBool        `json:"mesh_sta_vap_enabled"`
 	Meshv3PeerMac                 string          `json:"meshv3_peer_mac"`
@@ -175,19 +176,23 @@ type UAP struct {
 		RxBytesR         FlexInt  `json:"rx_bytes-r"`
 		UplinkMac        string   `fake:"{macaddress}"  json:"uplink_mac"`
 		UplinkRemotePort int      `fake:"{port}"        json:"uplink_remote_port"`
-		ApMac            string   `json:"ap_mac"`
-		TxRate           FlexInt  `json:"tx_rate"`
-		RxRate           FlexInt  `json:"rx_rate"`
-		Rssi             FlexInt  `json:"rssi"`
 		Is11Ax           FlexBool `json:"is_11ax"`
 		Is11Ac           FlexBool `json:"is_11ac"`
 		Is11N            FlexBool `json:"is_11n"`
 		Is11B            FlexBool `json:"is_11b"`
-		Radio            string   `json:"radio"`
 		Essid            string   `json:"essid"`
-		Channel          FlexInt  `json:"channel"`
 		PortIdx          FlexInt  `json:"port_idx"`
 		Media            string   `json:"media"`
+		UplinkDeviceName string   `json:"uplink_device_name"`
+		UplinkSource     string   `json:"uplink_source"`
+		ApMac            string   `fake:"{macaddress}"  json:"ap_mac"`
+		Channel          FlexInt  `json:"channel"`
+		Radio            string   `json:"radio"`
+		RadioName        string   `json:"radio_name"`
+		Rssi             FlexInt  `json:"rssi"`
+		Signal           FlexInt  `json:"signal"`
+		TxRate           FlexInt  `json:"tx_rate"` // kbps, wireless (mesh) uplinks only
+		RxRate           FlexInt  `json:"rx_rate"` // kbps, wireless (mesh) uplinks only
 	} `json:"uplink"`
 	UplinkTable     []interface{} `json:"uplink_table"`
 	Uptime          FlexInt       `json:"uptime"`

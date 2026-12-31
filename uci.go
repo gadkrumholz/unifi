@@ -71,6 +71,7 @@ type UCI struct {
 	LicenseState             string          `json:"license_state"`
 	Locating                 FlexBool        `json:"locating"`
 	Mac                      string          `json:"mac"`
+	Tags                     []string        `json:"tags"` // Device tags assigned to this device
 	ManufacturerID           FlexInt         `json:"manufacturer_id"`
 	MinInformIntervalSeconds FlexInt         `json:"min_inform_interval_seconds"`
 	Model                    string          `json:"model"`
@@ -101,7 +102,7 @@ type UCI struct {
 	SysErrorCaps             FlexInt         `json:"sys_error_caps"`
 	SysStats                 *SysStats       `json:"sys_stats"`
 	SyslogKey                string          `json:"syslog_key"`
-	SystemStats              *SystemStats    `json:"system_stats"`
+	SystemStats              *SystemStats    `json:"system-stats"`
 	TwoPhaseAdopt            FlexBool        `json:"two_phase_adopt"`
 	TxBytes                  FlexInt         `json:"tx_bytes"`
 	Type                     string          `fake:"{lexify:uci}"                json:"type"`

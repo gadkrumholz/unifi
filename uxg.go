@@ -48,6 +48,7 @@ type UXG struct {
 	LanNumSta                  FlexInt              `json:"lan-num_sta"`
 	LastSeen                   FlexInt              `json:"last_seen"`
 	LastWanIP                  string               `json:"last_wan_ip"`
+	LastWanStatus              map[string]string    `json:"last_wan_status"`
 	LcmBrightness              FlexInt              `json:"lcm_brightness"`
 	LcmBrightnessOverride      FlexBool             `json:"lcm_brightness_override"`
 	LcmIdleTimeoutOverride     FlexBool             `json:"lcm_idle_timeout_override"`
@@ -61,6 +62,7 @@ type UXG struct {
 	LicenseState               string               `json:"license_state"`
 	Locating                   FlexBool             `fake:"{constFlexBool:false}"         json:"locating"`
 	Mac                        string               `fake:"{macaddress}"                  json:"mac"`
+	Tags                       []string             `json:"tags"` // Device tags assigned to this device
 	ManufacturerID             FlexInt              `json:"manufacturer_id"`
 	MinInformIntervalSeconds   FlexInt              `json:"min_inform_interval_seconds"`
 	Model                      string               `json:"model"`
@@ -112,6 +114,7 @@ type UXG struct {
 	Unsupported                FlexBool                `json:"unsupported"`
 	UnsupportedReason          FlexInt                 `json:"unsupported_reason"`
 	UpgradeState               FlexInt                 `json:"upgrade_state"`
+	Upgradable                 FlexBool                `json:"upgradable"`
 	Uplink                     Uplink                  `json:"uplink"`
 	Uptime                     FlexInt                 `json:"uptime"`
 	UptimeStats                map[string]*UptimeStats `json:"uptime_stats"`
@@ -155,10 +158,24 @@ type GeoInfo struct {
 }
 
 // UptimeStats is incuded with certain devices.
+// While a WAN is offline the controller omits Availability, LatencyAverage,
+// TimePeriod and Uptime, and reports Downtime instead.
 type UptimeStats struct {
+	AlertingMonitors []UptimeMonitor `json:"alerting_monitors"`
+	Availability     FlexInt         `json:"availability"`
+	Downtime         FlexInt         `json:"downtime"`
+	LatencyAverage   FlexInt         `json:"latency_average"`
+	Monitors         []UptimeMonitor `json:"monitors"`
+	TimePeriod       FlexInt         `json:"time_period"`
+	Uptime           FlexInt         `json:"uptime"`
+}
+
+// UptimeMonitor is one WAN health-check target in UptimeStats.
+type UptimeMonitor struct {
 	Availability   FlexInt `json:"availability"`
 	LatencyAverage FlexInt `json:"latency_average"`
-	TimePeriod     FlexInt `json:"time_period"`
+	Target         string  `json:"target"`
+	Type           string  `json:"type"`
 }
 
 // UXGStat holds the "stat" data for a 10Gb gateway.

@@ -62,6 +62,7 @@ type UDM struct {
 	LastLteFailoverTransitionTimestamp FlexInt              `json:"last_lte_failover_transition_timestamp"`
 	LastSeen                           FlexInt              `json:"last_seen"`
 	LastWlanIP                         string               `fake:"{ipv4address}"                          json:"last_wan_ip"`
+	LastWanStatus                      map[string]string    `json:"last_wan_status"`
 	LcmBrightness                      FlexInt              `json:"lcm_brightness"`
 	LcmNightModeBegins                 string               `json:"lcm_night_mode_begins"`
 	LcmNightModeEnabled                FlexBool             `json:"lcm_night_mode_enabled"`
@@ -71,6 +72,7 @@ type UDM struct {
 	LicenseState                       string               `json:"license_state"`
 	Locating                           FlexBool             `fake:"{constFlexBool:false}"                  json:"locating"`
 	Mac                                string               `fake:"{macaddress}"                           json:"mac"`
+	Tags                               []string             `json:"tags"` // Device tags assigned to this device
 	ManufacturerID                     FlexInt              `json:"manufacturer_id"`
 	MinInformIntervalSeconds           FlexInt              `json:"min_inform_interval_seconds"`
 	Model                              string               `json:"model"`
@@ -102,7 +104,6 @@ type UDM struct {
 	SiteName               string           `json:"-"`
 	Serial                 string           `json:"serial"`
 	Uptime                 FlexInt          `json:"uptime"`
-	Version                string           `json:"version"`
 	Type                   string           `json:"type"`
 	Unsupported            FlexBool         `json:"unsupported"`
 	UnsupportedReason      FlexInt          `json:"unsupported_reason"`
@@ -231,6 +232,7 @@ type UDM struct {
 	VwireEnabled   FlexBool      `json:"vwireEnabled"`
 	UplinkTable    []interface{} `json:"uplink_table"`
 	XHasSshHostkey FlexBool      `json:"x_has_ssh_hostkey"`
+	Version        string        `fake:"{appversion}"       json:"version"`
 }
 
 type EthernetOverrides struct {

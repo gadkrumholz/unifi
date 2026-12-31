@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unpoller/unifi/v5"
+	"github.com/unpoller/unifi/v6"
 )
 
 type MockHTTPTestServer struct {
@@ -35,24 +35,28 @@ func convertPathToRegexPattern(s string) string {
 
 // compile regexp matches to paths
 var (
-	apiRogueAP         = regexp.MustCompile(convertPathToRegexPattern(unifi.APIRogueAP))
-	apiStatusPath      = regexp.MustCompile(convertPathToRegexPattern(unifi.APIStatusPath))
-	apiEventPath       = regexp.MustCompile(convertPathToRegexPattern(unifi.APIEventPath))
-	apiSiteList        = regexp.MustCompile(convertPathToRegexPattern(unifi.APISiteList))
-	apiSiteDPI         = regexp.MustCompile(convertPathToRegexPattern(unifi.APISiteDPI))
-	apiClientDPI       = regexp.MustCompile(convertPathToRegexPattern(unifi.APIClientDPI))
-	apiClientPath      = regexp.MustCompile(convertPathToRegexPattern(unifi.APIClientPath))
-	apiAllUserPath     = regexp.MustCompile(convertPathToRegexPattern(unifi.APIAllUserPath))
-	apiNetworkPath     = regexp.MustCompile(convertPathToRegexPattern(unifi.APINetworkPath))
-	apiDevicePath      = regexp.MustCompile(convertPathToRegexPattern(unifi.APIDevicePath))
-	apiLoginPath       = regexp.MustCompile(convertPathToRegexPattern(unifi.APILoginPath))
-	apiLoginPathNew    = regexp.MustCompile(convertPathToRegexPattern(unifi.APILoginPathNew))
-	apiLogoutPath      = regexp.MustCompile(convertPathToRegexPattern(unifi.APILogoutPath))
-	apiEventPathIDS    = regexp.MustCompile(convertPathToRegexPattern(unifi.APIEventPathIDS)) //nolint:revive
-	apiEventPathAlarms = regexp.MustCompile(convertPathToRegexPattern(unifi.APIEventPathAlarms))
-	apiAnomaliesPath   = regexp.MustCompile(convertPathToRegexPattern(unifi.APIAnomaliesPath))
-	apiCommandPath     = regexp.MustCompile(convertPathToRegexPattern(unifi.APICommandPath))
-	apiDevMgrPath      = regexp.MustCompile(convertPathToRegexPattern(unifi.APIDevMgrPath))
+	apiRogueAP            = regexp.MustCompile(convertPathToRegexPattern(unifi.APIRogueAP))
+	apiStatusPath         = regexp.MustCompile(convertPathToRegexPattern(unifi.APIStatusPath))
+	apiEventPath          = regexp.MustCompile(convertPathToRegexPattern(unifi.APIEventPath))
+	apiSiteList           = regexp.MustCompile(convertPathToRegexPattern(unifi.APISiteList))
+	apiSiteDPI            = regexp.MustCompile(convertPathToRegexPattern(unifi.APISiteDPI))
+	apiClientDPI          = regexp.MustCompile(convertPathToRegexPattern(unifi.APIClientDPI))
+	apiClientPath         = regexp.MustCompile(convertPathToRegexPattern(unifi.APIClientPath))
+	apiAllUserPath        = regexp.MustCompile(convertPathToRegexPattern(unifi.APIAllUserPath))
+	apiNetworkPath        = regexp.MustCompile(convertPathToRegexPattern(unifi.APINetworkPath))
+	apiDevicePath         = regexp.MustCompile(convertPathToRegexPattern(unifi.APIDevicePath))
+	apiLoginPath          = regexp.MustCompile(convertPathToRegexPattern(unifi.APILoginPath))
+	apiLoginPathNew       = regexp.MustCompile(convertPathToRegexPattern(unifi.APILoginPathNew))
+	apiLogoutPath         = regexp.MustCompile(convertPathToRegexPattern(unifi.APILogoutPath))
+	apiEventPathIDS       = regexp.MustCompile(convertPathToRegexPattern(unifi.APIEventPathIDS)) //nolint:revive
+	apiEventPathAlarms    = regexp.MustCompile(convertPathToRegexPattern(unifi.APIEventPathAlarms))
+	apiAnomaliesPath      = regexp.MustCompile(convertPathToRegexPattern(unifi.APIAnomaliesPath))
+	apiCommandPath        = regexp.MustCompile(convertPathToRegexPattern(unifi.APICommandPath))
+	apiDevMgrPath         = regexp.MustCompile(convertPathToRegexPattern(unifi.APIDevMgrPath))
+	apiClientTraffic      = regexp.MustCompile(convertPathToRegexPattern(unifi.APIClientTrafficPath))
+	apiClientTrafficByMac = regexp.MustCompile(convertPathToRegexPattern(unifi.APIClientTrafficByMacPath))
+	apiCountryTraffic     = regexp.MustCompile(convertPathToRegexPattern(unifi.APICountryTrafficPath))
+	apiPortAnomaliesPath  = regexp.MustCompile(convertPathToRegexPattern(unifi.APIPortAnomaliesPath))
 )
 
 type errorResponse struct {
@@ -88,8 +92,8 @@ func respondResultOrErr(w http.ResponseWriter, v any, err error, wrapWithDataAtt
 
 	if wrapWithDataAttribute {
 		response := dataWrapper{Data: v}
-		b, err := json.Marshal(response)
 
+		b, err := json.Marshal(response)
 		if err != nil {
 			e := errorResponse{
 				Error: err.Error(),
@@ -216,6 +220,14 @@ func (m *MockHTTPTestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			devices = append(devices, d)
 		}
 
+		for _, d := range device.UDBs {
+			devices = append(devices, d)
+		}
+
+		for _, d := range device.UMBBs {
+			devices = append(devices, d)
+		}
+
 		respondResultOrErr(w, devices, err, true)
 
 		return
@@ -257,6 +269,26 @@ func (m *MockHTTPTestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case apiCommandPath.MatchString(p):
 		// todo
 		w.WriteHeader(501)
+
+		return
+	case apiClientTraffic.MatchString(p):
+		data, err := m.mocked.GetClientTraffic(nil, nil, true)
+		respondResultOrErr(w, data, err, true)
+
+		return
+	case apiClientTrafficByMac.MatchString(p):
+		data, err := m.mocked.GetClientTrafficByMac(nil, nil, true, "00:00:00:00:00:00")
+		respondResultOrErr(w, data, err, true)
+
+		return
+	case apiCountryTraffic.MatchString(p):
+		data, err := m.mocked.GetCountryTraffic(nil, nil)
+		respondResultOrErr(w, data, err, true)
+
+		return
+	case apiPortAnomaliesPath.MatchString(p):
+		data, err := m.mocked.GetPortAnomalies(nil)
+		respondResultOrErr(w, data, err, false)
 
 		return
 	default:

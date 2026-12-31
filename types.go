@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/brianvoe/gofakeit/v6"
@@ -136,6 +137,8 @@ const (
 	APIClientDPI string = "/api/s/%s/stat/stadpi"
 	// APIClientPath is Unifi Clients API Path.
 	APIClientPath string = "/api/s/%s/stat/sta"
+	// APIClientHistoryPath is Unifi Clients History API Path.
+	APIClientHistoryPath string = "/v2/api/site/%s/clients/history?%s"
 	// APIAllUserPath is Unifi Insight all previous Clients API Path.
 	APIAllUserPath string = "/api/s/%s/stat/alluser"
 	// APINetworkPath is where we get data about Unifi networks.
@@ -158,19 +161,110 @@ const (
 	APIPrefixNew string = "/proxy/network"
 	// APIAnomaliesPath returns site anomalies.
 	APIAnomaliesPath string = "/api/s/%s/stat/anomalies"
-	APICommandPath   string = "/api/s/%s/cmd"
-	APIDevMgrPath    string = APICommandPath + "/devmgr"
+	// APISystemLogPath returns system log events (v2 API).
+	APISystemLogPath          string = "/v2/api/site/%s/system-log/all"
+	APICommandPath            string = "/api/s/%s/cmd"
+	APIDevMgrPath             string = APICommandPath + "/devmgr"
+	APIStaMgrPath             string = APICommandPath + "/stamgr"
+	APIClientTrafficPath      string = "/v2/api/site/%s/traffic?start=%d&end=%d&includeUnidentified=%t"
+	APIClientTrafficByMacPath string = "/v2/api/site/%s/traffic/%s?start=%d&end=%d&includeUnidentified=%t&mac=%s"
+	APICountryTrafficPath     string = "/v2/api/site/%s/country-traffic?start=%d&end=%d"
+	APIAggregatedDashboard    string = "/v2/api/site/%s/aggregated-dashboard?historySeconds=%d"
+	// APIProtectLogPath returns Protect system log events.
+	APIProtectLogPath string = "/proxy/protect/api/events/system-logs"
+	// APIProtectEventsPath is the base path for Protect events (for thumbnails, etc.).
+	APIProtectEventsPath string = "/proxy/protect/api/events"
+	// APIDeviceTagsPath returns device tags for a site.
+	APIDeviceTagsPath string = "/proxy/network/v2/api/site/%s/device-tags"
+	// APIActiveDHCPLeasesPath returns active DHCP leases for a site.
+	APIActiveDHCPLeasesPath string = "/proxy/network/v2/api/site/%s/active-leases"
+	// APIWANEnrichedConfigPath returns enriched WAN configuration with statistics.
+	APIWANEnrichedConfigPath string = "/proxy/network/v2/api/site/%s/wan/enriched-configuration"
+	// APIWANISPStatusPath returns WAN interface status (ACTIVE/BACKUP).
+	APIWANISPStatusPath string = "/proxy/network/v2/api/site/%s/wan/%s/isp-status"
+	// APIWANLoadBalancingStatusPath returns load balancing status for WAN interfaces.
+	APIWANLoadBalancingStatusPath string = "/proxy/network/v2/api/site/%s/wan/load-balancing/status"
+	// APIWANLoadBalancingConfigPath returns load balancing configuration for WAN interfaces.
+	APIWANLoadBalancingConfigPath string = "/proxy/network/v2/api/site/%s/wan/load-balancing/configuration"
+	// APIFirewallPoliciesPath returns firewall policies for a site.
+	APIFirewallPoliciesPath string = "/proxy/network/v2/api/site/%s/firewall-policies"
+	// APIWANSLAsPath returns WAN SLA monitoring data (latency, packet loss, jitter).
+	APIWANSLAsPath string = "/proxy/network/v2/api/site/%s/wan-slas"
+	// APITopologyPath returns network topology data (vertices and edges) for a site.
+	APITopologyPath string = "/proxy/network/v2/api/site/%s/topology"
+	// APIPortAnomaliesPath returns port anomaly data for a site.
+	APIPortAnomaliesPath string = "/proxy/network/v2/api/site/%s/ports/port-anomalies"
+	// APIMagicSiteToSiteVPNPath returns Site Magic site-to-site VPN mesh configurations for a site.
+	APIMagicSiteToSiteVPNPath string = "/proxy/network/v2/api/site/%s/magicsitetositevpn/configs"
+	// APISysinfoPath returns controller system info and health (UniFi OS).
+	APISysinfoPath string = "/api/s/%s/stat/sysinfo"
+
+	// Integration/v1 API paths — require X-API-Key auth (APIKey in Config).
+	// Paths already include /proxy/network prefix and are not modified by path().
+	APIIntegrationSitesPath       string = "/proxy/network/integration/v1/sites"
+	APIIntegrationDevicesPath     string = "/proxy/network/integration/v1/sites/%s/devices"
+	APIIntegrationDeviceStatsPath string = "/proxy/network/integration/v1/sites/%s/devices/%s/statistics/latest"
+	APIWifiBroadcastsPath         string = "/proxy/network/integration/v1/sites/%s/wifi/broadcasts"
+	APIFirewallZonesPath          string = "/proxy/network/integration/v1/sites/%s/firewall/zones"
+	APIACLRulesPath               string = "/proxy/network/integration/v1/sites/%s/acl-rules"
+	APIIntegrationNetworksPath    string = "/proxy/network/integration/v1/sites/%s/networks"
+	APIIntegrationWANsPath        string = "/proxy/network/integration/v1/sites/%s/wans"
+	APIVPNServersPath             string = "/proxy/network/integration/v1/sites/%s/vpn/servers"
+	APISiteToSiteTunnelsPath      string = "/proxy/network/integration/v1/sites/%s/vpn/site-to-site-tunnels"
+	APILAGsPath                   string = "/proxy/network/integration/v1/sites/%s/switching/lags"
+	APIMCLAGDomainsPath           string = "/proxy/network/integration/v1/sites/%s/switching/mc-lag-domains"
+	APISwitchStacksPath           string = "/proxy/network/integration/v1/sites/%s/switching/switch-stacks"
+	APIDNSPoliciesPath            string = "/proxy/network/integration/v1/sites/%s/dns/policies"
+	APIRADIUSProfilesPath         string = "/proxy/network/integration/v1/sites/%s/radius/profiles"
+	APITrafficMatchingListsPath   string = "/proxy/network/integration/v1/sites/%s/traffic-matching-lists"
+	APIHotspotVouchersPath        string = "/proxy/network/integration/v1/sites/%s/hotspot/vouchers"
+	APIDPIApplicationsPath        string = "/proxy/network/integration/v1/dpi/applications"
+	APIDPICategoriesPath          string = "/proxy/network/integration/v1/dpi/categories"
+	APIPendingDevicesPath         string = "/proxy/network/integration/v1/pending-devices"
+	APIIntegrationInfoPath        string = "/proxy/network/integration/v1/info"
+	APICountriesPath              string = "/proxy/network/integration/v1/countries"
+
+	// UNAS Pro (UniFi Drive) API paths. These already start with /proxy/ so path() leaves
+	// them untouched. They are served by a UNAS console, not by the Network application.
+	APIUNASDeviceInfoPath string = "/proxy/drive/api/v2/systems/device-info"
+	APIUNASStoragePath    string = "/proxy/drive/api/v2/storage"
+	APIUNASNetworkIOPath  string = "/proxy/drive/api/v2/systems/network-io"
+	APIUNASDrivesPath     string = "/proxy/users/drive/api/v2/drives"
+
+	// Protect Integration API paths. Require X-API-Key auth (ProtectAPIKey in Config,
+	// falling back to APIKey). Already start with /proxy/ so path() leaves them untouched.
+	// See unpoller/unpoller#1015.
+	APIProtectIntegrationPrefix string = "/proxy/protect/integration"
+	APIProtectMetaInfoPath      string = "/proxy/protect/integration/v1/meta/info"
+	APIProtectSensorsPath       string = "/proxy/protect/integration/v1/sensors"
+	APIProtectCamerasPath       string = "/proxy/protect/integration/v1/cameras"
+	APIProtectLightsPath        string = "/proxy/protect/integration/v1/lights"
+	APIProtectBridgesPath       string = "/proxy/protect/integration/v1/bridges"
+	APIProtectLinkStationsPath  string = "/proxy/protect/integration/v1/link-stations"
+	APIProtectNVRPath           string = "/proxy/protect/integration/v1/nvrs"
+
+	// Legacy gap API paths (Part A).
+	APIWANStatusPath   string = "/api/s/%s/stat/status"
+	APIUPSDevicesPath  string = "/api/s/%s/stat/ups-devices"
+	APIPortForwardPath string = "/api/s/%s/rest/portforward"
+	APISSLCertPath     string = "/api/s/%s/stat/active"
 )
 
 // path returns the correct api path based on the new variable.
 // new is based on the unifi-controller output. is it new or old output?
 func (u *Unifi) path(path string) string {
+	// The console API belongs to UniFi OS, not the Network application.
+	if path == APIConsoleSystemPath {
+		return path
+	}
+
 	if u.new {
 		if path == APILoginPath {
 			return APILoginPathNew
 		}
 
-		if !strings.HasPrefix(path, APIPrefixNew) && path != APILoginPathNew {
+		// Don't add prefix if path already has /proxy/network or starts with /proxy/ (e.g., /proxy/protect/)
+		if !strings.HasPrefix(path, APIPrefixNew) && !strings.HasPrefix(path, "/proxy/") && path != APILoginPathNew {
 			return APIPrefixNew + path
 		}
 	}
@@ -190,15 +284,17 @@ func discardLogs(_ string, _ ...interface{}) {
 // Devices contains a list of all the unifi devices from a controller.
 // Contains Access points, security gateways and switches.
 type Devices struct {
-	UAPs []*UAP `fakesize:"5"`
-	USGs []*USG `fakesize:"5"`
-	USWs []*USW `fakesize:"5"`
-	UDMs []*UDM `fakesize:"5"`
-	UXGs []*UXG `fakesize:"5"`
-	PDUs []*PDU `fakesize:"5"`
-	UBBs []*UBB `fakesize:"5"`
-	UCIs []*UCI `fakesize:"5"`
-	USPs []*USP `fakesize:"5"`
+	UAPs  []*UAP  `fakesize:"5"`
+	USGs  []*USG  `fakesize:"5"`
+	USWs  []*USW  `fakesize:"5"`
+	UDMs  []*UDM  `fakesize:"5"`
+	UXGs  []*UXG  `fakesize:"5"`
+	PDUs  []*PDU  `fakesize:"5"`
+	UBBs  []*UBB  `fakesize:"5"`
+	UCIs  []*UCI  `fakesize:"5"`
+	UDBs  []*UDB  `fakesize:"5"`
+	UMBBs []*UMBB `fakesize:"5"`
+	USPs  []*USP  `fakesize:"5"`
 }
 
 // Config is the data passed into our library. This configures things and allows
@@ -214,6 +310,319 @@ type Config struct {
 	DebugLog  Logger
 	Timeout   time.Duration // how long to wait for replies, default: forever.
 	VerifySSL bool
+	// ProtectAPIKey authenticates requests to the Protect Integration API
+	// (APIProtectIntegrationPrefix). It is independent of APIKey, which
+	// authenticates the Network Integration API and, when set, changes how
+	// Login() behaves for Network. Falls back to APIKey if empty.
+	ProtectAPIKey string
+	// SkipDeviceTags stops GetDevices from calling the device-tags endpoint to
+	// fill in each device's Tags. Set it when tags are not needed: on UniFi OS
+	// consoles every call to that endpoint leaves an HTTP/2 stream open between
+	// the Network application and unifi-core, so a poller that calls it on every
+	// cycle slowly exhausts the console's memory.
+	SkipDeviceTags bool
+}
+
+// IntegrationSite holds site identity from GET /proxy/network/integration/v1/sites.
+// InternalReference matches the legacy Site.Name ("default") for cross-lookup.
+type IntegrationSite struct {
+	ID                string `json:"id"`
+	InternalReference string `json:"internalReference"`
+	Name              string `json:"name"`
+}
+
+// IntegrationInfo holds application version from GET /proxy/network/integration/v1/info.
+type IntegrationInfo struct {
+	ApplicationVersion string `json:"applicationVersion"`
+}
+
+// IntegrationDeviceRadioStats holds per-radio stats within IntegrationDeviceStats.
+type IntegrationDeviceRadioStats struct {
+	FrequencyGHz FlexInt `json:"frequencyGHz"` // fractional GHz (e.g. 2.4, 5.0); use .Val, not .Int()
+	TxRetriesPct FlexInt `json:"txRetriesPct"`
+}
+
+// IntegrationDeviceUplinkStats holds per-uplink stats within IntegrationDeviceStats.
+type IntegrationDeviceUplinkStats struct {
+	RxRateBps FlexInt `json:"rxRateBps"`
+	TxRateBps FlexInt `json:"txRateBps"`
+}
+
+// IntegrationDeviceStats holds device statistics from the Integration/v1 API.
+type IntegrationDeviceStats struct {
+	CPUUtilizationPct    FlexInt                        `json:"cpuUtilizationPct"`
+	DeviceID             string                         `json:"deviceId"`
+	LastHeartbeatAt      string                         `json:"lastHeartbeatAt"`
+	LoadAverage15Min     FlexInt                        `json:"loadAverage15Min"` // fractional Unix load average; use .Val, not .Int()
+	LoadAverage1Min      FlexInt                        `json:"loadAverage1Min"`  // fractional Unix load average; use .Val, not .Int()
+	LoadAverage5Min      FlexInt                        `json:"loadAverage5Min"`  // fractional Unix load average; use .Val, not .Int()
+	MemoryUtilizationPct FlexInt                        `json:"memoryUtilizationPct"`
+	NextHeartbeatAt      string                         `json:"nextHeartbeatAt"`
+	Radios               []IntegrationDeviceRadioStats  `json:"radios"`
+	Uplinks              []IntegrationDeviceUplinkStats `json:"uplinks"`
+	UptimeSec            FlexInt                        `json:"uptimeSec"`
+
+	// Not in the statistics response: GetAllIntegrationDeviceStats copies these from the
+	// device list, the site and the controller, so a device can be told from its ID alone.
+	Name       string `json:"-"`
+	Model      string `json:"-"`
+	MAC        string `json:"-"`
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// WifiBroadcastSecurityConfiguration holds security settings for a WiFi broadcast.
+type WifiBroadcastSecurityConfiguration struct {
+	PSK           string `json:"psk"`
+	RADIUSProfile string `json:"radiusProfile"`
+	Type          string `json:"type"` // WPA2, WPA3, open
+}
+
+// WifiBroadcast represents a WiFi SSID broadcast from the Integration/v1 API.
+type WifiBroadcast struct {
+	BroadcastingDeviceFilter []string                           `json:"broadcastingDeviceFilter"`
+	Enabled                  bool                               `json:"enabled"`
+	ID                       string                             `json:"id"`
+	Name                     string                             `json:"name"`
+	Network                  string                             `json:"network"`
+	SecurityConfiguration    WifiBroadcastSecurityConfiguration `json:"securityConfiguration"`
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// FirewallZoneMetadata holds metadata for a firewall zone.
+type FirewallZoneMetadata struct {
+	Origin string `json:"origin"` // system, user
+}
+
+// FirewallZone represents a firewall zone from the Integration/v1 API.
+// Zone IDs appear in FirewallPolicy source/destination fields.
+type FirewallZone struct {
+	ID         string               `json:"id"`
+	Metadata   FirewallZoneMetadata `json:"metadata"`
+	Name       string               `json:"name"`
+	NetworkIDs []string             `json:"networkIds"`
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// ACLRule represents a network access control rule from the Integration/v1 API.
+type ACLRule struct {
+	Action                string   `json:"action"` // ALLOW, BLOCK
+	Description           string   `json:"description"`
+	Enabled               bool     `json:"enabled"`
+	EnforcingDeviceFilter []string `json:"enforcingDeviceFilter"`
+	ID                    string   `json:"id"`
+	Index                 FlexInt  `json:"index"`
+	Name                  string   `json:"name"`
+	SourceFilter          string   `json:"sourceFilter"`
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// IntegrationNetwork represents a network from the Integration/v1 API.
+// Complements the legacy GetNetworks() which remains for backward compatibility.
+type IntegrationNetwork struct {
+	DHCPGuarding bool    `json:"dhcpGuarding"`
+	Enabled      bool    `json:"enabled"`
+	ID           string  `json:"id"`
+	Management   string  `json:"management"` // gateway, switch-managed, unmanaged
+	Name         string  `json:"name"`
+	VlanID       FlexInt `json:"vlanId"`
+
+	SiteName string `json:"-"`
+}
+
+// IntegrationWAN represents a WAN interface identifier from the Integration/v1 API.
+type IntegrationWAN struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+
+	SiteName string `json:"-"`
+}
+
+// VPNServerMetadata holds metadata for a VPN server.
+type VPNServerMetadata struct {
+	Origin string `json:"origin"`
+}
+
+// VPNServer represents a VPN server from the Integration/v1 API.
+type VPNServer struct {
+	Enabled  bool              `json:"enabled"`
+	ID       string            `json:"id"`
+	Metadata VPNServerMetadata `json:"metadata"`
+	Name     string            `json:"name"`
+	Type     string            `json:"type"` // L2TP, OpenVPN, WireGuard, UID
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// SiteToSiteTunnelMetadata holds metadata for a site-to-site tunnel.
+type SiteToSiteTunnelMetadata struct {
+	Origin string `json:"origin"`
+}
+
+// SiteToSiteTunnel represents a site-to-site VPN tunnel from the Integration/v1 API.
+type SiteToSiteTunnel struct {
+	ID       string                   `json:"id"`
+	Metadata SiteToSiteTunnelMetadata `json:"metadata"`
+	Name     string                   `json:"name"`
+	Type     string                   `json:"type"` // IPSec, OpenVPN, WireGuard
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// LAGMember represents a device port membership within a LAG.
+type LAGMember struct {
+	DeviceID    string `json:"deviceId"`
+	PortIndexes []int  `json:"portIndexes"`
+}
+
+// LAGMetadata holds metadata for a LAG.
+type LAGMetadata struct {
+	Origin string `json:"origin"`
+}
+
+// LAG represents a link aggregation group from the Integration/v1 API.
+type LAG struct {
+	ID       string      `json:"id"`
+	Members  []LAGMember `json:"members"`
+	Metadata LAGMetadata `json:"metadata"`
+	Type     string      `json:"type"` // local, global
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// MCLAGPeer represents a peer device in an MC-LAG domain.
+type MCLAGPeer struct {
+	DeviceID  string `json:"deviceId"`
+	LinkPorts []int  `json:"linkPorts"`
+	Role      string `json:"role"`
+}
+
+// MCLAGMetadata holds metadata for an MC-LAG domain.
+type MCLAGMetadata struct {
+	Origin string `json:"origin"`
+}
+
+// MCLAGDomain represents a multi-chassis LAG domain from the Integration/v1 API.
+type MCLAGDomain struct {
+	ID       string        `json:"id"`
+	LAGs     []string      `json:"lags"`
+	Metadata MCLAGMetadata `json:"metadata"`
+	Name     string        `json:"name"`
+	Peers    []MCLAGPeer   `json:"peers"`
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// SwitchStackMetadata holds metadata for a switch stack.
+type SwitchStackMetadata struct {
+	Origin string `json:"origin"`
+}
+
+// SwitchStack represents a switch stack from the Integration/v1 API.
+type SwitchStack struct {
+	ID       string              `json:"id"`
+	LAGs     []string            `json:"lags"`
+	Members  []string            `json:"members"` // device IDs
+	Metadata SwitchStackMetadata `json:"metadata"`
+	Name     string              `json:"name"`
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// DNSPolicy represents a DNS policy from the Integration/v1 API.
+type DNSPolicy struct {
+	Domain  string `json:"domain"`
+	Enabled bool   `json:"enabled"`
+	ID      string `json:"id"`
+	Type    string `json:"type"` // forward-domain, block, allow
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// RADIUSProfileMetadata holds metadata for a RADIUS profile.
+type RADIUSProfileMetadata struct {
+	Origin string `json:"origin"`
+}
+
+// RADIUSProfile represents a RADIUS authentication profile from the Integration/v1 API.
+type RADIUSProfile struct {
+	ID       string                `json:"id"`
+	Metadata RADIUSProfileMetadata `json:"metadata"`
+	Name     string                `json:"name"`
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// TrafficMatchingList represents a traffic matching list from the Integration/v1 API.
+// Used as references in firewall policy traffic filters.
+type TrafficMatchingList struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Type string `json:"type"` // IPv4, IPv6, port
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// HotspotVoucher represents a guest portal voucher from the Integration/v1 API.
+type HotspotVoucher struct {
+	ActivatedAt          string  `json:"activatedAt"`
+	AuthorizedGuestCount FlexInt `json:"authorizedGuestCount"`
+	AuthorizedGuestLimit FlexInt `json:"authorizedGuestLimit"`
+	Code                 string  `json:"code"`
+	DataUsageLimitMBytes FlexInt `json:"dataUsageLimitMBytes"` // 0 means no data cap
+	ExpiresAt            string  `json:"expiresAt"`
+	ID                   string  `json:"id"`
+	Name                 string  `json:"name"`
+	TimeLimitMinutes     FlexInt `json:"timeLimitMinutes"` // 0 means no time limit
+
+	SiteName   string `json:"-"`
+	SourceName string `json:"-"`
+}
+
+// DPIApplication represents an entry in the DPI application catalogue.
+// Use ID.Int() as the app key when calling DPIMap.GetApp.
+type DPIApplication struct {
+	ID   FlexInt `json:"id"`
+	Name string  `json:"name"`
+}
+
+// DPICategory represents an entry in the DPI category catalogue.
+// Use ID.Int() as the cat key when calling DPIMap.Get or DPIMap.GetApp.
+type DPICategory struct {
+	ID   FlexInt `json:"id"`
+	Name string  `json:"name"`
+}
+
+// PendingDevice represents a device in the adoption queue.
+type PendingDevice struct {
+	FirmwareUpdatable bool     `json:"firmwareUpdatable"`
+	FirmwareVersion   string   `json:"firmwareVersion"`
+	Features          []string `json:"features"`
+	IPAddress         string   `json:"ipAddress"`
+	MACAddress        string   `json:"macAddress"`
+	Model             string   `json:"model"`
+	State             string   `json:"state"`
+	Supported         bool     `json:"supported"`
+}
+
+// Country represents a country entry for geo-based firewall policy filters.
+type Country struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
 }
 
 type UnifiClient interface { //nolint: revive
@@ -227,6 +636,8 @@ type UnifiClient interface { //nolint: revive
 	GetAnomaliesSite(site *Site, timeRange ...time.Time) ([]*Anomaly, error)
 	// GetClients returns a response full of clients' data from the UniFi Controller.
 	GetClients(sites []*Site) ([]*Client, error)
+	// GetClients returns a response full of client history data from the UniFi Controller.
+	GetClientHistory(sites []*Site, opts *ClientHistoryOpts) ([]*ClientHistory, error)
 	// GetClientsDPI garners dpi data for clients.
 	GetClientsDPI(sites []*Site) ([]*DPITable, error)
 	// GetDevices returns a response full of devices' data from the UniFi Controller.
@@ -245,6 +656,12 @@ type UnifiClient interface { //nolint: revive
 	GetUBBs(site *Site) ([]*UBB, error)
 	// GetUCIs returns all UCI devices, an error, or nil if there are no UCIs.
 	GetUCIs(site *Site) ([]*UCI, error)
+	// GetPDUs returns all PDU devices, an error, or nil if there are no PDUs.
+	GetPDUs(site *Site) ([]*PDU, error)
+	// GetUDBs returns all UDB devices, an error, or nil if there are no UDBs.
+	GetUDBs(site *Site) ([]*UDB, error)
+	// GetUMBBs returns all mobile broadband (cellular) devices, an error, or nil if there are none.
+	GetUMBBs(site *Site) ([]*UMBB, error)
 	// GetEvents returns a response full of UniFi Events for the last 1 hour from multiple sites.
 	GetEvents(sites []*Site, hours time.Duration) ([]*Event, error)
 	// GetSiteEvents retrieves the last 1 hour's worth of events from a single site.
@@ -259,6 +676,20 @@ type UnifiClient interface { //nolint: revive
 	GetIDSSite(site *Site, timeRange ...time.Time) ([]*IDS, error)
 	// GetNetworks returns a response full of network data from the UniFi Controller.
 	GetNetworks(sites []*Site) ([]Network, error)
+	// GetActiveDHCPLeases returns active DHCP leases for the given sites.
+	GetActiveDHCPLeases(sites []*Site) ([]*DHCPLease, error)
+	// GetActiveDHCPLeasesWithAssociations returns active DHCP leases enriched with client and device associations.
+	GetActiveDHCPLeasesWithAssociations(sites []*Site) ([]*DHCPLease, error)
+	// AssociateDHCPLeases associates DHCP leases with clients, devices, and networks using pre-fetched data.
+	AssociateDHCPLeases(leases []*DHCPLease, clients []*Client, devices *Devices, networks []Network) error
+	// GetWANEnrichedConfiguration returns enriched WAN configuration for all WAN interfaces.
+	GetWANEnrichedConfiguration(sites []*Site) ([]*WANEnrichedConfiguration, error)
+	// GetWANLoadBalancingStatus returns the current load balancing status for WAN interfaces.
+	GetWANLoadBalancingStatus(sites []*Site) (*WANLoadBalancingStatus, error)
+	// GetWANISPStatus returns the ISP status for WAN interfaces.
+	GetWANISPStatus(sites []*Site, wanNetworkgroup string) (*WANISPStatusDetailed, error)
+	// GetWANSLAs returns WAN SLA monitoring data.
+	GetWANSLAs(sites []*Site) ([]*WANSLA, error)
 	// GetSites returns a list of configured sites on the UniFi controller.
 	GetSites() ([]*Site, error)
 	// GetSiteDPI garners dpi data for sites.
@@ -278,6 +709,83 @@ type UnifiClient interface { //nolint: revive
 	// GetUsers returns a response full of clients that connected to the UDM within the provided amount of time
 	// using the insight historical connection data set.
 	GetUsers(sites []*Site, hours int) ([]*User, error)
+	// GetClientTraffic returns a response full of clients' traffic data from the UniFi Controller for the provided time period.
+	GetClientTraffic(sites []*Site, epochMillisTimePeriod *EpochMillisTimePeriod, includeUnidentified bool) ([]*ClientUsageByApp, error)
+	// GetClientTrafficByMac returns a response full of clients' traffic data from the UniFi Controller for the provided time period
+	// and each of the mac addressees provided.
+	GetClientTrafficByMac(site *Site, epochMillisTimePeriod *EpochMillisTimePeriod, includeUnidentified bool, macs ...string) ([]*ClientUsageByApp, error)
+	// GetCountryTraffic returns a response full of clients' traffic data from the UniFi Controller for the provided time period.'
+	GetCountryTraffic(sites []*Site, epochMillisTimePeriod *EpochMillisTimePeriod) ([]*UsageByCountry, error)
+	// GetProtectLogs returns Protect system log events.
+	GetProtectLogs(req *ProtectLogRequest) ([]*ProtectLogEntry, error)
+	// GetSysinfo returns controller system info and health (UniFi OS).
+	GetSysinfo(sites []*Site) ([]*Sysinfo, error)
+	// GetPortAnomalies returns port anomalies for a list of Sites.
+	// An empty slice is returned when no anomalies are detected (healthy network).
+	GetPortAnomalies(sites []*Site) ([]*PortAnomaly, error)
+	// GetPortAnomaliesSite returns port anomalies for a single Site.
+	// An empty slice is returned when no anomalies are detected (healthy network).
+	GetPortAnomaliesSite(site *Site) ([]*PortAnomaly, error)
+	// GetMagicSiteToSiteVPN returns Site Magic site-to-site VPN mesh configurations for a list of Sites.
+	GetMagicSiteToSiteVPN(sites []*Site) ([]*MagicSiteToSiteVPN, error)
+	// GetMagicSiteToSiteVPNSite returns Site Magic site-to-site VPN mesh configurations for a single Site.
+	GetMagicSiteToSiteVPNSite(site *Site) ([]*MagicSiteToSiteVPN, error)
+	// GetIntegrationSites returns all sites from the Integration/v1 API.
+	// Requires Config.APIKey; join on InternalReference == Site.Name to get UUID.
+	GetIntegrationSites() ([]*IntegrationSite, error)
+	// GetIntegrationInfo returns application version info from the Integration/v1 API.
+	GetIntegrationInfo() (*IntegrationInfo, error)
+	// GetIntegrationDeviceStats returns statistics for a single device from Integration/v1 API.
+	GetIntegrationDeviceStats(site *IntegrationSite, deviceID string) (*IntegrationDeviceStats, error)
+	// GetAllIntegrationDeviceStats returns statistics for all devices in a site.
+	GetAllIntegrationDeviceStats(site *IntegrationSite) ([]*IntegrationDeviceStats, error)
+	// GetWifiBroadcasts returns WiFi broadcast (SSID) configurations for a site.
+	GetWifiBroadcasts(site *IntegrationSite) ([]*WifiBroadcast, error)
+	// GetFirewallZones returns firewall zones for a site. Zone IDs appear in firewall policies.
+	GetFirewallZones(site *IntegrationSite) ([]*FirewallZone, error)
+	// GetACLRules returns access control rules for a site.
+	GetACLRules(site *IntegrationSite) ([]*ACLRule, error)
+	// GetIntegrationNetworks returns networks for a site from the Integration/v1 API.
+	GetIntegrationNetworks(site *IntegrationSite) ([]*IntegrationNetwork, error)
+	// GetIntegrationWANs returns WAN interface identifiers for a site.
+	GetIntegrationWANs(site *IntegrationSite) ([]*IntegrationWAN, error)
+	// GetVPNServers returns VPN server configurations for a site.
+	GetVPNServers(site *IntegrationSite) ([]*VPNServer, error)
+	// GetSiteToSiteTunnels returns site-to-site VPN tunnel configurations for a site.
+	GetSiteToSiteTunnels(site *IntegrationSite) ([]*SiteToSiteTunnel, error)
+	// GetLAGs returns link aggregation group configurations for a site.
+	GetLAGs(site *IntegrationSite) ([]*LAG, error)
+	// GetMCLAGDomains returns multi-chassis LAG domain configurations for a site.
+	GetMCLAGDomains(site *IntegrationSite) ([]*MCLAGDomain, error)
+	// GetSwitchStacks returns switch stack configurations for a site.
+	GetSwitchStacks(site *IntegrationSite) ([]*SwitchStack, error)
+	// GetDNSPolicies returns DNS policies for a site.
+	GetDNSPolicies(site *IntegrationSite) ([]*DNSPolicy, error)
+	// GetRADIUSProfiles returns RADIUS authentication profiles for a site.
+	GetRADIUSProfiles(site *IntegrationSite) ([]*RADIUSProfile, error)
+	// GetTrafficMatchingLists returns traffic matching lists for a site.
+	GetTrafficMatchingLists(site *IntegrationSite) ([]*TrafficMatchingList, error)
+	// GetHotspotVouchers returns guest portal vouchers for a site.
+	GetHotspotVouchers(site *IntegrationSite) ([]*HotspotVoucher, error)
+	// GetDPIApplications returns the DPI application reference catalogue (global, no site).
+	GetDPIApplications() ([]*DPIApplication, error)
+	// GetDPICategories returns the DPI category reference catalogue (global, no site).
+	GetDPICategories() ([]*DPICategory, error)
+	// GetPendingDevices returns devices waiting to be adopted (global, no site).
+	GetPendingDevices() ([]*PendingDevice, error)
+	// GetCountries returns the list of countries for geo-based firewall filters (global, no site).
+	GetCountries() ([]*Country, error)
+	// GetWANStatus returns WAN interface status (ACTIVE/BACKUP) for a site.
+	GetWANStatus(site *Site) (*WANStatus, error)
+	// GetUPSDeviceList returns UPS/PDU device selectors for a site.
+	GetUPSDeviceList(site *Site) ([]*UPSDeviceSelector, error)
+	// GetPortForwards returns port forwarding rules for a site.
+	GetPortForwards(site *Site) ([]*PortForward, error)
+	// GetSSLCertificate returns SSL certificate information for a site.
+	GetSSLCertificate(site *Site) (*SSLCertificate, error)
+	// AuthorizeGuest authorizes a guest client by MAC on a site for the given
+	// number of minutes. Pass minutes=0 to use the controller default.
+	AuthorizeGuest(site *Site, mac string, minutes int) error
 }
 
 // Unifi is what you get in return for providing a password! Unifi represents
@@ -288,9 +796,10 @@ type Unifi struct {
 	*http.Client
 	*Config
 	*ServerStatus
-	csrf         string
-	fingerprints fingerprints
-	new          bool
+	csrf                      string
+	fingerprints              fingerprints
+	new                       bool
+	deviceTagsUnavailableOnce sync.Once
 }
 
 // ensure Unifi implements UnifiClient fully, will fail to compile otherwise
@@ -316,10 +825,34 @@ type ServerStatus struct {
 	UUID          string   `fake:"{uuid}"       json:"uuid"`
 }
 
+// MajorVersion parses the major version number from ServerVersion
+// (e.g. "10.3.58" → 10, "v10.3.58" → 10, "V10.3.58" → 10).
+// Returns 0 if the receiver is nil, the version is empty, or the major
+// segment is not a valid integer. Treat 0 as "unknown".
+func (s *ServerStatus) MajorVersion() int {
+	if s == nil || s.ServerVersion == "" {
+		return 0
+	}
+
+	v := strings.TrimLeft(s.ServerVersion, "vV")
+	major, _, _ := strings.Cut(v, ".")
+	n, _ := strconv.Atoi(major)
+
+	return n
+}
+
 type FlexString struct {
 	Val         string
 	Arr         []string
 	hintIsArray bool
+}
+
+// DeviceTag represents a device tag from the UniFi API.
+// Device tags allow grouping devices for organization and filtering.
+type DeviceTag struct {
+	ID               string   `json:"_id"`
+	Name             string   `json:"name"`
+	MemberDeviceMacs []string `json:"member_device_macs"`
 }
 
 func NewFlexString(v string) *FlexString {
@@ -495,6 +1028,78 @@ func (f FlexInt) Fake(faker *gofakeit.Faker) interface{} {
 	}
 }
 
+// FlexFloat provides a container and unmarshalling for fields that may be
+// numbers or strings in the Unifi API, without FlexInt's implication of an integer value.
+type FlexFloat struct {
+	Val float64
+	Txt string
+}
+
+func NewFlexFloat(v float64) *FlexFloat {
+	return &FlexFloat{
+		Val: v,
+		Txt: strconv.FormatFloat(v, 'f', -1, 64),
+	}
+}
+
+// UnmarshalJSON converts a string, number, or null to a float64.
+// Generally, do not call this directly, it's used in the json interface.
+func (f *FlexFloat) UnmarshalJSON(b []byte) error {
+	var unk interface{}
+
+	if err := json.Unmarshal(b, &unk); err != nil {
+		return fmt.Errorf("json unmarshal: %w", err)
+	}
+
+	switch i := unk.(type) {
+	case float64:
+		f.Val = i
+		f.Txt = strconv.FormatFloat(i, 'f', -1, 64)
+	case string:
+		f.Txt = i
+		f.Val, _ = strconv.ParseFloat(i, 64)
+	case nil:
+		f.Txt = "0"
+		f.Val = 0
+	default:
+		return fmt.Errorf("%v: %w", b, ErrCannotUnmarshalFlexInt)
+	}
+
+	return nil
+}
+
+func (f FlexFloat) MarshalJSON() ([]byte, error) {
+	return json.Marshal(f.Val)
+}
+
+func (f *FlexFloat) Float64() float64 {
+	return f.Val
+}
+
+func (f *FlexFloat) String() string {
+	return f.Txt
+}
+
+func (f *FlexFloat) Add(o *FlexFloat) {
+	f.Val += o.Val
+	f.Txt = strconv.FormatFloat(f.Val, 'f', -1, 64)
+}
+
+func (f *FlexFloat) AddFloat64(v float64) {
+	f.Val += v
+	f.Txt = strconv.FormatFloat(f.Val, 'f', -1, 64)
+}
+
+// Fake implements gofakeit Fake interface
+func (f FlexFloat) Fake(faker *gofakeit.Faker) interface{} {
+	randValue := math.Min(math.Max(0.1, math.Abs(faker.Rand.Float64())), 500)
+
+	return FlexFloat{
+		Val: randValue,
+		Txt: strconv.FormatFloat(randValue, 'f', 8, 64),
+	}
+}
+
 // FlexBool provides a container and unmarshalling for fields that may be
 // boolean or strings in the Unifi API.
 type FlexBool struct {
@@ -572,8 +1177,10 @@ func NewFlexTemp(v float64) *FlexTemp {
 	}
 }
 
-// UnmarshalJSON converts a string or number to an integer.
+// UnmarshalJSON converts a string or number to Celsius (stored as float64).
 // Generally, do not call this directly, it's used in the json interface.
+// Accepts float64, int, int64, string (e.g. "72 C"), or nil so that all API
+// variants are stored as float64 and avoid InfluxDB field type conflicts.
 func (f *FlexTemp) UnmarshalJSON(b []byte) error {
 	var unk interface{}
 
@@ -585,9 +1192,15 @@ func (f *FlexTemp) UnmarshalJSON(b []byte) error {
 	case float64:
 		f.Val = i
 		f.Txt = strconv.FormatFloat(i, 'f', -1, 64)
+	case int:
+		f.Val = float64(i)
+		f.Txt = strconv.FormatInt(int64(i), 10)
+	case int64:
+		f.Val = float64(i)
+		f.Txt = strconv.FormatInt(i, 10)
 	case string:
 		f.Txt = i
-		parts := strings.SplitN(string(b), " ", 2)
+		parts := strings.SplitN(i, " ", 2)
 
 		if len(parts) == 2 {
 			// format is: $val(int or float) $unit(C or F)
@@ -610,7 +1223,19 @@ func (f FlexTemp) MarshalJSON() ([]byte, error) {
 	return json.Marshal(f.Val)
 }
 
+// Celsius returns the temperature in Celsius as float64.
+// Use this (or CelsiusSafe) for InfluxDB/metrics to avoid field type conflicts; prefer over CelsiusInt/CelsiusInt64.
 func (f *FlexTemp) Celsius() float64 {
+	return f.Val
+}
+
+// CelsiusSafe returns the temperature in Celsius as float64, or 0 if f is nil.
+// Use for InfluxDB and metrics so the field is always float64 (avoids "field type conflict" errors).
+func (f *FlexTemp) CelsiusSafe() float64 {
+	if f == nil {
+		return 0
+	}
+
 	return f.Val
 }
 
@@ -623,7 +1248,7 @@ func (f *FlexTemp) CelsiusInt64() int64 {
 }
 
 func (f *FlexTemp) Fahrenheit() float64 {
-	return (f.Val * (9 / 5)) + 32
+	return f.Val*9/5 + 32
 }
 
 func (f *FlexTemp) FahrenheitInt() int {
